@@ -1,0 +1,26 @@
+#python virtual enviroment
+.venv/
+venv/
+#python cache files
+_pycache__/
+*.pyc
+#Local databases
+*.db
+*.sqlite3
+*.dbjournal
+*.db-wal
+*.dbshm
+#Cryptographic keys
+*.pem
+*.key
+#Sensitive configuration
+*.env
+#local application data
+data/
+#visual studeio code settings
+.vscode/
+#Exported security logs
+expots/
+#Operating system files
+Thumbs.db
+.DS_Store
