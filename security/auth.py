@@ -14,12 +14,12 @@ def hash_password(password):
         dklen=HASH_LENGTH
     )
     return salt, password_hash
-def verify_password(ppassword,salt,stored_hash):
+def verify_password(password,salt,stored_hash, iterations=ITERATIONS):
     calculated_hash = hashlib.pbkdf2_hmac(
         'sha256',
-        ppassword.encode('utf-8'),
+        password.encode('utf-8'),
         salt,
-        ITERATIONS,
+        iterations,
         dklen=HASH_LENGTH
     )
     return hmac.compare_digest(calculated_hash, stored_hash)
