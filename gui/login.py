@@ -1,0 +1,86 @@
+import customtkinter as ctk
+import config
+class LoginFrame(ctk.CTkFrame):
+    def __init__(self, master):
+        super().__init__(
+            master,
+            width = 500,
+            height = 390,
+            corner_radius = 20,
+            fg_color=config.PANEL,
+            border_width=1,
+            border_color=config.BORDER
+        )
+        self.pack_propagate(False)
+        self.create_widgets()
+    def create_widgets(self):
+        self.heading = ctk.CTkLabel(
+            self,
+            text="Engineer Login",
+            font = ("Arial", 26, "bold"),
+            text_color = config.TEXT
+        )
+        self.heading.pack(pady=(25,5))
+        self.subtitle = ctk.CTkLabel(
+            self,
+            text="Authorised personnel only",
+            font=("Arial",14),
+            text_color=config.MUTED_TEXT
+        )
+        self.subtitle.pack(pady=(0,20))
+        self.username_entry = ctk.CTkEntry(
+            self,
+            placeholder_text="Username",
+            width=340,
+            height=45,
+            fg_color=config.BACKGROUND,
+            border_color=config.BORDER,
+            text_color=config.TEXT
+        )
+        self.username_entry.pack(pady=8)
+        self.password_entry=ctk.CTkEntry(
+            self,
+            placeholder_text="Password",
+            show="*",
+            width=340,
+            height=45,
+            fg_color=config.BACKGROUND,
+            border_color=config.BORDER,
+            text_color=config.TEXT
+        )
+        self.password_entry.pack(pady=8)
+        self.login_button = ctk.CTkButton(
+            self,
+            text="Secure Login",
+            width = 340,
+            height = 45,
+            corner_radius=10,
+            font = ("Arial", 16, "bold"),
+            fg_color=config.PRIMARY,
+            hover_color=config.PRIMARY_HOVER,
+            text_color=config.BACKGROUND,
+            command=self.handle_login
+        )
+        self.login_button.pack(pady=20)
+        self.status_label= ctk.CTkLabel(
+            self,
+            text="Restricted system access",
+            font = ("Arial",13),
+            text_color = config.MUTED_TEXT
+        )
+        self.status_label.pack(pady=5)
+    def handle_login(self):
+        username=self.username_entry.get().strip()
+        password=self.password_entry.get()
+        if not username or not password:
+            self.status_label.configure(
+                text="Please enter your username and password",
+                text_color=config.DANGER
+            )
+            return
+        self.status_label.configure(
+            text="Authentication not yet implemented.",
+            text_color=config.WARNING
+        )
+
+        
