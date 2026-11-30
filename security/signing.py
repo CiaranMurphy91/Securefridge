@@ -2,6 +2,7 @@ from pathlib import Path
 from getpass import getpass
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.exceptions import InvalidSignature
 BASE_DIR = Path(__file__).resolve().parent.parent
 KEY_DIR = BASE_DIR/"data"/"keys"
 PRIVATE_KEY_PATH = KEY_DIR/"private_key.pem"
@@ -107,3 +108,27 @@ def sign_message(message, passphrase):
         hashes.SHA256()
     )
     return signature
+def verify_message(message, signature):
+    if not isinstance(message, str):
+        raise TypeError("Message must be a string.")
+    if not message.strip():
+        raise ValueError("Message cannot be empty")
+    if not isinstance(signature, bytes):
+        raise TypeError("Signature must be bytes.")
+    if not signature:
+        raise ValueError("sognature cannot be empty")
+    public_key = load_public_key()
+    message_bytes = message.encode("utf-8")
+    try:
+        public_key.verify(
+            signature,
+            message_bytes,
+            padding.PSS(
+                mgf=padding.MGF1(hashes.SHA256()),
+                salt_length=padding.PSS.MAX_LENGTH
+            ),
+            hashes.SHA256()
+        )
+        return True
+    except InvalidSignature:
+        return False
