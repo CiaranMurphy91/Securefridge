@@ -1,5 +1,6 @@
 import customtkinter as ctk
 import config
+from database import authenticate_user
 class LoginFrame(ctk.CTkFrame):
     def __init__(self, master):
         super().__init__(
@@ -78,9 +79,16 @@ class LoginFrame(ctk.CTkFrame):
                 text_color=config.DANGER
             )
             return
-        self.status_label.configure(
-            text="Authentication not yet implemented.",
-            text_color=config.WARNING
-        )
-
+        if authenticate_user(username,password):
+            self.status_label.configure(
+                text="Authentication successful.",
+                text_color=config.SUCCESS
+            )
+        else:
+            self.status_label.configure(
+                text="Invalid Username or Password.",
+                text_color=config.DANGER
+            )
+        
+    
         

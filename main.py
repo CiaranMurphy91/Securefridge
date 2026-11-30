@@ -18,7 +18,7 @@ class SecurefridgeApp(ctk.CTk):
         self.login_frame.pack(pady=20)
         self.footer=ctk.CTkLabel(
             self,
-            text="Version 2.0", 
+            text="Version 4.0", 
             font= ("Arial",12), 
             text_color=config.MUTED_TEXT
             )
