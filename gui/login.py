@@ -2,7 +2,7 @@ import customtkinter as ctk
 import config
 from database import authenticate_user
 class LoginFrame(ctk.CTkFrame):
-    def __init__(self, master):
+    def __init__(self, master, on_login_success=None):
         super().__init__(
             master,
             width = 500,
@@ -12,6 +12,7 @@ class LoginFrame(ctk.CTkFrame):
             border_width=1,
             border_color=config.BORDER
         )
+        self.on_login_success = on_login_success
         self.pack_propagate(False)
         self.create_widgets()
     def create_widgets(self):
@@ -79,16 +80,20 @@ class LoginFrame(ctk.CTkFrame):
                 text_color=config.DANGER
             )
             return
-        if authenticate_user(username,password):
+        authenticated = authenticate_user(username,password)
+        self.password_entry.delete(0,"end")
+        if authenticated:
             self.status_label.configure(
                 text="Authentication successful.",
                 text_color=config.SUCCESS
             )
+            if self.on_login_success is not None:
+                self.on_login_success(username)
         else:
             self.status_label.configure(
                 text="Invalid Username or Password.",
                 text_color=config.DANGER
             )
-        
+
     
         
