@@ -1,5 +1,7 @@
 import customtkinter as ctk
 import config
+import database
+import sqlite3
 from gui.login import LoginFrame
 from gui.dashboard import DashboardFrame
 from controller import RefrigerationController
@@ -65,14 +67,30 @@ class SecurefridgeApp(ctk.CTk):
             expand=True
         )
     def logout(self):
-        self.authenticated_user=None
+        previous_user = self.authenticated_user
+        self.authenticated_user = None
         dashboard=getattr(self,"dashboard_frame",None)
         if dashboard is None:
             return
         dashboard.clear_session()
         dashboard.destroy()
-        self.dashboard_frame=None
+        self.dashboard_frame = None
         self.create_widgets()
+
+        if isinstance(previous_user, str) and previous_user.strip():
+            try:
+                database.record_audit_event(
+                    "LOGOUT",
+                    previous_user,
+                    "SUCCESS",
+                    "Engineer session terminated"
+                )
+
+            except sqlite3.Error:
+                self.login_frame.status_label.configure(
+                    text="Logged out - audit storage unavailable",
+                    text_color=config.WARNING
+                )
 if __name__ == "__main__":
      ctk.set_appearance_mode("dark")
      app = SecurefridgeApp()

@@ -1,5 +1,7 @@
 import customtkinter as ctk
 import config
+import sqlite3
+import database
 import math
 from security.commands import create_command, sign_command
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -383,6 +385,8 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         )
         self.logout_button.pack(pady=(0,25))
 
+        self.create_audit_panel()
+
     def require_authenticated_session(self):
         if not self.authenticated:
             raise PermissionError("Authenticated session required for this operation")
@@ -560,6 +564,10 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             self.require_authenticated_session()
 
         except PermissionError:
+            self.signing_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
             self.clear_signed_state()
             self.verification_status_label.configure(
                 text="Authentication required",
@@ -638,6 +646,10 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             return
 
         self.signed_message += " "
+        self.execution_status_label.configure(
+            text="Modified command - execution not verified",
+            text_color=config.WARNING
+        )
 
         self.signing_status_label.configure(
             text="Signed command modified",
@@ -688,8 +700,23 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             )
             return
         except ValueError as error:
+            if str(error) == "Invalid command signature":
+                self.signing_status_label.configure(
+                    text="Signed command rejected",
+                    text_color=config.DANGER
+                )
+                self.verification_status_label.configure(
+                    text="Command verification failed",
+                    text_color=config.DANGER
+                )
             self.execution_status_label.configure(
                 text=f"Execution rejected: {error}",
+                text_color=config.DANGER
+            )
+            return
+        except sqlite3.Error:
+            self.execution_status_label.configure(
+                text="Execution blocked - database unavailable",
                 text_color=config.DANGER
             )
             return
@@ -736,6 +763,12 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.tamper_command_button.configure(state="disabled")
         self.logout_button.configure(state="disabled")
         self.execute_command_button.configure(state="disabled")
+        self.set_audit_history_text("")
+        self.refresh_audit_button.configure(state="disabled")
+        self.audit_status_label.configure(
+            text="Authentication required",
+            text_color=config.WARNING
+        )
     def destroy(self):
         trace_id = getattr(self, "temperature_trace_id", None)
         if trace_id is not None:
@@ -752,3 +785,163 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             )
         self._dashboard_bindings.clear()
         super().destroy()
+
+    def create_audit_panel(self):
+        """Create a read-only security audit history panel."""
+
+        self.audit_panel = ctk.CTkFrame(
+            self,
+            fg_color=config.PANEL,
+            border_width=1,
+            border_color=config.BORDER,
+            corner_radius=12
+        )
+
+        self.audit_panel.pack(
+            fill="x",
+            padx=30,
+            pady=10
+        )
+
+        self.audit_heading = ctk.CTkLabel(
+            self.audit_panel,
+            text="Security Audit History",
+            font=("Segoe UI", 20, "bold"),
+            text_color=config.TEXT
+        )
+
+        self.audit_heading.pack(pady=(15, 5))
+
+        self.audit_description = ctk.CTkLabel(
+            self.audit_panel,
+            text="Latest 20 security events - UTC timestamps",
+            font=("Segoe UI", 12),
+            text_color=config.MUTED_TEXT
+        )
+
+        self.audit_description.pack(pady=(0, 10))
+
+        self.audit_history_box = ctk.CTkTextbox(
+            self.audit_panel,
+            height=220,
+            fg_color=config.BACKGROUND,
+            text_color=config.TEXT,
+            border_width=1,
+            border_color=config.BORDER,
+            font=("Consolas", 12),
+            wrap="word"
+        )
+
+        self.audit_history_box.pack(
+            fill="x",
+            padx=20,
+            pady=10
+        )
+
+        self.audit_history_box.configure(
+            state="disabled"
+        )
+
+        self.refresh_audit_button = ctk.CTkButton(
+            self.audit_panel,
+            text="Refresh Audit History",
+            width=220,
+            height=35,
+            fg_color=config.PRIMARY,
+            hover_color=config.PRIMARY_HOVER,
+            text_color=config.BACKGROUND,
+            font=("Segoe UI", 14, "bold"),
+            command=self.refresh_audit_history,
+            state="normal" if self.authenticated else "disabled"
+        )
+
+        self.refresh_audit_button.pack(pady=10)
+
+        self.audit_status_label = ctk.CTkLabel(
+            self.audit_panel,
+            text="Awaiting audit history refresh",
+            text_color=config.MUTED_TEXT
+        )
+
+        self.audit_status_label.pack(pady=(0, 15))
+
+        self.refresh_audit_history()
+
+
+    def set_audit_history_text(self, text):
+        """Replace displayed audit history without allowing editing."""
+
+        self.audit_history_box.configure(state="normal")
+
+        try:
+            self.audit_history_box.delete("1.0", "end")
+            self.audit_history_box.insert("1.0", text)
+
+        finally:
+            self.audit_history_box.configure(state="disabled")
+
+
+    def refresh_audit_history(self):
+        """Display recent audit events for an authenticated session."""
+
+        try:
+            self.require_authenticated_session()
+
+        except PermissionError:
+            self.set_audit_history_text("")
+
+            self.audit_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
+
+            return
+
+        try:
+            events = database.get_audit_events(20)
+
+        except sqlite3.Error:
+            self.set_audit_history_text("")
+
+            self.audit_status_label.configure(
+                text="Audit history unavailable",
+                text_color=config.DANGER
+            )
+
+            return
+
+        if not events:
+            self.set_audit_history_text(
+                "No security events recorded."
+            )
+
+        else:
+            entries = []
+
+            for event in events:
+
+                username = event["username"] or "Unknown"
+
+                username = (
+                    username.replace("\\r", " ")
+                    .replace("\\n", " ")
+                )
+
+                entry = (
+                    f'{event["timestamp"]} | '
+                    f'{event["event_type"]} | '
+                    f'{event["outcome"]}\\n'
+                    f'Engineer: {username}\\n'
+                    f'Details: {event["details"]}'
+                )
+
+                entries.append(entry)
+
+            self.set_audit_history_text(
+                "\\n\\n".join(entries)
+            )
+
+        self.audit_status_label.configure(
+            text=f"Showing {len(events)} security events",
+            text_color=config.SUCCESS
+        )

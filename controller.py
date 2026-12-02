@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from threading import Lock
 
 import config
+import database
+import sqlite3
 
 from security.commands import verify_command
 
@@ -13,7 +15,10 @@ class RefrigerationController:
     def __init__(self):
         self.controller_id = config.CONTROLLER_ID
         self._current_temperature = config.DEFROST_TEMP
-        self._executed_command_ids = set()
+        database.initialise_database()
+        self._executed_command_ids = (
+            database.get_executed_command_ids()
+        )
         self._execution_lock = Lock()
 
     @property
@@ -21,6 +26,65 @@ class RefrigerationController:
         return self._current_temperature
 
     def execute_command(self, message, signature, authenticated_user):
+        """Execute a signed command and audit rejected attempts."""
+
+        try:
+            return self._execute_command(
+                message,
+                signature,
+                authenticated_user
+            )
+
+        except Exception as error:
+
+            username = (
+                authenticated_user
+                if isinstance(authenticated_user, str)
+                and authenticated_user.strip()
+                else None
+            )
+
+            if isinstance(error, PermissionError):
+                reason = "Command authorisation rejected"
+
+            elif isinstance(error, ValueError):
+                allowed_reasons = {
+                    "Invalid command signature",
+                    "Replay attack detected",
+                    "Command has expired",
+                    "Command timestamp is in the future",
+                    "Controller identifier mismatch",
+                    "Unsupported controller action",
+                    "Unsafe controller temperature"
+                }
+
+                reason = (
+                    str(error)
+                    if str(error) in allowed_reasons
+                    else "Invalid command data"
+                )
+
+            elif isinstance(error, sqlite3.Error):
+                reason = "Database operation failed"
+
+            else:
+                reason = "Command execution failed"
+
+            try:
+                database.record_audit_event(
+                    "COMMAND_EXECUTION",
+                    username,
+                    "FAILURE",
+                    reason
+                )
+
+            except sqlite3.Error:
+                # Preserve the original execution failure.
+                pass
+
+            raise
+
+    def _execute_command(self, message, signature, authenticated_user):
         """Verify, authorise and execute a signed refrigeration command."""
 
         if (
@@ -66,6 +130,9 @@ class RefrigerationController:
                 raise ValueError("Command timestamp is in the future")
 
             if command_id in self._executed_command_ids:
+                raise ValueError("Replay attack detected")
+
+            if not database.record_executed_command(command):
                 raise ValueError("Replay attack detected")
 
             self._executed_command_ids.add(command_id)

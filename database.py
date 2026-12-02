@@ -21,6 +21,7 @@ def initialise_database():
             DEFAULT CURRENT_TIMESTAMP
         )
         """)
+        initialise_audit_tables(connection)
         connection.commit()
     finally:
         connection.close()
@@ -74,3 +75,173 @@ def authenticate_user(username,password):
         stored_hash,
         iterations
     )
+
+
+def initialise_audit_tables(connection):
+    """Create persistent security audit and replay tables."""
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL DEFAULT (
+                strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            ),
+            event_type TEXT NOT NULL,
+            username TEXT,
+            outcome TEXT NOT NULL CHECK (
+                outcome IN ('SUCCESS', 'FAILURE')
+            ),
+            details TEXT NOT NULL,
+            command_id TEXT
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS executed_commands (
+            command_id TEXT PRIMARY KEY NOT NULL,
+            controller_id TEXT NOT NULL,
+            engineer TEXT NOT NULL,
+            temperature REAL NOT NULL CHECK (
+                temperature BETWEEN 0 AND 5
+            ),
+            executed_at TEXT NOT NULL DEFAULT (
+                strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            )
+        )
+    """)
+
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_audit_timestamp
+        ON audit_events(timestamp)
+    """)
+
+
+def record_audit_event(
+    event_type,
+    username,
+    outcome,
+    details,
+    command_id=None
+):
+    """Store a security event using parameterised SQL."""
+
+    connection = get_connection()
+
+    try:
+        connection.execute("""
+            INSERT INTO audit_events (
+                event_type,
+                username,
+                outcome,
+                details,
+                command_id
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            event_type,
+            username,
+            outcome,
+            details,
+            command_id
+        ))
+
+        connection.commit()
+
+    finally:
+        connection.close()
+
+
+def get_audit_events(limit=100):
+    """Return the most recent security events."""
+
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("Audit limit must be between 1 and 1000")
+
+    connection = get_connection()
+
+    try:
+        connection.row_factory = sqlite3.Row
+
+        cursor = connection.execute("""
+            SELECT
+                id,
+                timestamp,
+                event_type,
+                username,
+                outcome,
+                details,
+                command_id
+            FROM audit_events
+            ORDER BY id DESC
+            LIMIT ?
+        """, (limit,))
+
+        return [dict(row) for row in cursor.fetchall()]
+
+    finally:
+        connection.close()
+
+
+def get_executed_command_ids():
+    """Load persistent replay history."""
+
+    connection = get_connection()
+
+    try:
+        rows = connection.execute("""
+            SELECT command_id FROM executed_commands
+        """).fetchall()
+
+        return {row[0] for row in rows}
+
+    finally:
+        connection.close()
+
+
+def record_executed_command(command):
+    """Atomically record command execution and its audit event."""
+
+    connection = get_connection()
+
+    try:
+        with connection:
+            cursor = connection.execute("""
+                INSERT INTO executed_commands (
+                    command_id,
+                    controller_id,
+                    engineer,
+                    temperature
+                )
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(command_id) DO NOTHING
+            """, (
+                command["command_id"],
+                command["controller_id"],
+                command["engineer"],
+                command["temperature"]
+            ))
+
+            if cursor.rowcount != 1:
+                return False
+
+            connection.execute("""
+                INSERT INTO audit_events (
+                    event_type,
+                    username,
+                    outcome,
+                    details,
+                    command_id
+                )
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                "COMMAND_EXECUTION",
+                command["engineer"],
+                "SUCCESS",
+                "Command accepted for simulated execution",
+                command["command_id"]
+            ))
+
+        return True
+
+    finally:
+        connection.close()

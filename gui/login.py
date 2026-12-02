@@ -1,5 +1,7 @@
 import customtkinter as ctk
 import config
+import database
+import sqlite3
 from database import authenticate_user
 class LoginFrame(ctk.CTkFrame):
     def __init__(self, master, on_login_success=None):
@@ -80,8 +82,27 @@ class LoginFrame(ctk.CTkFrame):
                 text_color=config.DANGER
             )
             return
-        authenticated = authenticate_user(username,password)
-        self.password_entry.delete(0,"end")
+        try:
+            authenticated = authenticate_user(username, password)
+
+            database.record_audit_event(
+                "LOGIN",
+                username,
+                "SUCCESS" if authenticated else "FAILURE",
+                "Authentication successful"
+                if authenticated
+                else "Authentication rejected"
+            )
+
+        except sqlite3.Error:
+            self.status_label.configure(
+                text="Authentication service unavailable",
+                text_color=config.DANGER
+            )
+            return
+
+        finally:
+            self.password_entry.delete(0, "end")
         if authenticated:
             self.status_label.configure(
                 text="Authentication successful.",
