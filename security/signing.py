@@ -1,3 +1,5 @@
+# Manages RSA key generation, private key encryption
+# digital signature creation and signature verification
 from pathlib import Path
 from getpass import getpass
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
@@ -9,6 +11,7 @@ PRIVATE_KEY_PATH = KEY_DIR/"private_key.pem"
 PUBLIC_KEY_PATH = KEY_DIR/"public_key.pem"
 KEY_SIZE = 2048
 PUBLIC_EXPONENT = 65537
+#Generates a 2048-bit RSA key pair and stores the private key with passphrase encryption
 def generate_key_pair(passphrase):
     if not passphrase:
         raise ValueError("A private key passsphrase is required")
@@ -36,6 +39,7 @@ def generate_key_pair(passphrase):
     with PUBLIC_KEY_PATH.open("xb") as public_file:
         public_file.write(public_pem)
     return True
+#Loads the RSA private key using the supplied passphrase if required.
 def load_private_key(passphrase= None):
     password=None
     if passphrase is not None:
@@ -48,6 +52,7 @@ def load_private_key(passphrase= None):
     if not isinstance(private_key, rsa.RSAPrivateKey):
             raise ValueError("Invalid RSA private key.")
     return private_key
+#Loads and validates the rsa public key from its stored PEM file.
 def load_public_key():
     with PUBLIC_KEY_PATH.open("rb") as public_file:
         public_key = serialization.load_pem_public_key(
@@ -56,6 +61,7 @@ def load_public_key():
     if not isinstance(public_key, rsa.RSAPublicKey):
         raise ValueError("Invalid RSA public key.")
     return public_key
+#Checks that the stored public and private keys belong to the same RSA key pair
 def validate_key_pair(passphrase = None):
     private_key = load_private_key(passphrase)
     public_key = load_public_key()
@@ -64,6 +70,7 @@ def validate_key_pair(passphrase = None):
         derived_public_key.public_numbers()
         ==public_key.public_numbers()
     )
+#Encrypts an existing unencrypted private key and validates it before replacng the original.
 def encrypt_existing_private_key(passphrase):
     if not passphrase:
         raise ValueError("A private key passphrase is required.")
@@ -92,6 +99,7 @@ def encrypt_existing_private_key(passphrase):
     finally:
         temporary_path.unlink(missing_ok=True)
     return True
+#Creates a digital signature using the RSA private key with PSS padding and SHA-256
 def sign_message(message, passphrase):
     if not isinstance(message, str):
         raise TypeError("Message must be a string.")
@@ -108,6 +116,7 @@ def sign_message(message, passphrase):
         hashes.SHA256()
     )
     return signature
+#Uses the RSA public key to verify the suthenticity and integrity of a signed message.
 def verify_message(message, signature):
     if not isinstance(message, str):
         raise TypeError("Message must be a string.")

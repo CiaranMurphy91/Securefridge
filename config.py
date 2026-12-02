@@ -1,3 +1,5 @@
+#Stores the application settings, GIO colours, refridgeration
+#temperature  limits ang security configuration values
 #Application information
 APP_NAME = "SecureFridge"
 APP_VERSION = "1.0"

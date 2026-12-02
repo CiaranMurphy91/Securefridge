@@ -1,3 +1,5 @@
+#Acts as the main entry pint for SecureFridge and manages
+#The application window, user session and screen navigation
 import customtkinter as ctk
 import config
 import database
@@ -6,6 +8,7 @@ from gui.login import LoginFrame
 from gui.dashboard import DashboardFrame
 from controller import RefrigerationController
 class SecurefridgeApp(ctk.CTk):
+    #Initialises the application window, controller and login interface
     def __init__(self):
         super().__init__()
         self.title(f"{config.APP_NAME} v{config.APP_VERSION}")
@@ -15,6 +18,7 @@ class SecurefridgeApp(ctk.CTk):
         self.authenticated_user = None
         self.controller = RefrigerationController()
         self.create_widgets()
+    #Creates and displays the main login screen widgets
     def create_widgets(self):
         self.heading = ctk.CTkLabel(self, text=config.APP_NAME, font=("Arial", 42, "bold"), text_color=config.PRIMARY)
         self.heading.pack(pady=(70,10))
@@ -36,6 +40,7 @@ class SecurefridgeApp(ctk.CTk):
             text_color=config.MUTED_TEXT
             )
         self.footer.pack(side="bottom",pady=25)
+        # Returns the authenticated engineer or raises an error if no valid session exists
     def get_authenticated_user(self):
         if(
             not isinstance(self.authenticated_user, str)
@@ -45,6 +50,7 @@ class SecurefridgeApp(ctk.CTk):
                 "No authenticated engineer session."
         )
         return self.authenticated_user
+    #Establishes the authenticated session and displays the engineer dashboard.
     def show_dashboard(self, username):
         if not isinstance(username, str) or not username.strip():
             raise PermissionError("No authenticated engineer session")
@@ -66,6 +72,7 @@ class SecurefridgeApp(ctk.CTk):
             fill="both",
             expand=True
         )
+        #Terminates the user session, clears the dashboard and records the logout event.
     def logout(self):
         previous_user = self.authenticated_user
         self.authenticated_user = None
@@ -91,6 +98,7 @@ class SecurefridgeApp(ctk.CTk):
                     text="Logged out - audit storage unavailable",
                     text_color=config.WARNING
                 )
+                #Starts the secure fridge application
 if __name__ == "__main__":
      ctk.set_appearance_mode("dark")
      app = SecurefridgeApp()

@@ -1,9 +1,12 @@
+#Provides the engineer login interface, handles user
+#auhentication and records login attempts in the audit log
 import customtkinter as ctk
 import config
 import database
 import sqlite3
 from database import authenticate_user
 class LoginFrame(ctk.CTkFrame):
+    #Initialises the login frame and stores the successsful login callback.
     def __init__(self, master, on_login_success=None):
         super().__init__(
             master,
@@ -17,6 +20,7 @@ class LoginFrame(ctk.CTkFrame):
         self.on_login_success = on_login_success
         self.pack_propagate(False)
         self.create_widgets()
+    #Creates thhe username and password fields, login button and status label
     def create_widgets(self):
         self.heading = ctk.CTkLabel(
             self,
@@ -73,6 +77,7 @@ class LoginFrame(ctk.CTkFrame):
             text_color = config.MUTED_TEXT
         )
         self.status_label.pack(pady=5)
+        #Validates login credials, records the authentication result and opens the dashboard on success
     def handle_login(self):
         username=self.username_entry.get().strip()
         password=self.password_entry.get()

@@ -1,3 +1,6 @@
+#Contains automated security regression tests for authentication
+#Digital signatures, command validation, replay prevention
+#audit logging and database integrity
 import sqlite3
 import unittest
 
@@ -20,7 +23,7 @@ class SecurityRegressionTests(unittest.TestCase):
     USERNAME = "test-engineer"
     PASSWORD = "Temporary-Test-Password-2026!"
     PASSPHRASE = "Temporary-Test-Passphrase-2026!"
-
+    # Generates and validates a temporary RSA key pair for the security tests.
     @classmethod
     def setUpClass(cls):
         cls.key_directory = TemporaryDirectory()
@@ -43,7 +46,7 @@ class SecurityRegressionTests(unittest.TestCase):
 
         if not signing.validate_key_pair(cls.PASSPHRASE):
             raise RuntimeError("Temporary key validation failed")
-
+    #Creates on isolated test database and controller before each test.
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -62,7 +65,7 @@ class SecurityRegressionTests(unittest.TestCase):
         database.initialise_database()
 
         self.controller = RefrigerationController()
-
+    #Generates a signed test command with configurable temperature, engineer and timestamp.
     def signed_command(self, temperature=3.5,
                        engineer=None, offset=0):
 
@@ -77,7 +80,7 @@ class SecurityRegressionTests(unittest.TestCase):
         ).isoformat()
 
         return sign_command(command, self.PASSPHRASE)
-
+#Checks that a rejected command leaves the controller unchanged and records an audit failure
     def assert_rejected(self, message, signature,
                         exception, reason, user=None):
 
@@ -105,21 +108,21 @@ class SecurityRegressionTests(unittest.TestCase):
             database.get_audit_events(1)[0]["outcome"],
             "FAILURE"
         )
-
+    #Tests that the database is created with empty audit and command history tables
     def test_01_database_initialisation(self):
         self.assertTrue(database.DB_PATH.exists())
         self.assertEqual(database.get_audit_events(), [])
         self.assertEqual(
             database.get_executed_command_ids(), set()
         )
-
+    #Tests that a new user sccount can be created successfulyl
     def test_02_user_creation(self):
         self.assertTrue(
             database.create_user(
                 self.USERNAME, self.PASSWORD
             )
         )
-
+    #Tests that authentication succeds when the correct password is supplied
     def test_03_correct_password(self):
         database.create_user(self.USERNAME, self.PASSWORD)
 
@@ -128,7 +131,7 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.USERNAME, self.PASSWORD
             )
         )
-
+    #Tests that authentication fails when an incorrect password is supplied
     def test_04_incorrect_password(self):
         database.create_user(self.USERNAME, self.PASSWORD)
 
@@ -137,7 +140,7 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.USERNAME, "incorrect"
             )
         )
-
+    #Tests that duplicate usernames cannot be registered
     def test_05_duplicate_user(self):
         database.create_user(self.USERNAME, self.PASSWORD)
 
@@ -146,14 +149,14 @@ class SecurityRegressionTests(unittest.TestCase):
                 self.USERNAME, self.PASSWORD
             )
         )
-
+    #Tests  that authentication fails for an unregistered user
     def test_06_unknown_user(self):
         self.assertFalse(
             database.authenticate_user(
                 "unknown", self.PASSWORD
             )
         )
-
+    #Tests that an SQL injection attempt cannot bypass user authentication
     def test_07_sql_injection(self):
         database.create_user(self.USERNAME, self.PASSWORD)
 
@@ -162,14 +165,14 @@ class SecurityRegressionTests(unittest.TestCase):
                 "' OR 1=1 --", self.PASSWORD
             )
         )
-
+    #Tests that a genuine digital signature is verified successfully
     def test_08_genuine_signature(self):
         message, signature = self.signed_command()
 
         self.assertTrue(
             signing.verify_message(message, signature)
         )
-
+    # Tests that modigying a signed message causes signature verification to fail
     def test_09_modified_message(self):
         message, signature = self.signed_command()
 
@@ -178,7 +181,7 @@ class SecurityRegressionTests(unittest.TestCase):
                 message + " ", signature
             )
         )
-
+    # Tests that a modified digital signature is rejected
     def test_10_modified_signature(self):
         message, signature = self.signed_command()
 
@@ -189,13 +192,13 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertFalse(
             signing.verify_message(message, modified)
         )
-
+# Tests that command signing fails when an incorrect private key passphrase is supplied.
     def test_11_wrong_passphrase(self):
         command = create_command(self.USERNAME, 3.5)
 
         with self.assertRaises((ValueError, TypeError)):
             sign_command(command, "incorrect-passphrase")
-
+    #Tests  that a valid signed command successfully updates the controller temperature
     def test_12_valid_execution(self):
         message, signature = self.signed_command()
 
@@ -209,7 +212,7 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(
             self.controller.current_temperature, 3.5
         )
-
+    #Tests that thecomtroller rejects a command that has been modified after signing
     def test_13_tampered_execution(self):
         message, signature = self.signed_command()
 
@@ -219,7 +222,7 @@ class SecurityRegressionTests(unittest.TestCase):
             ValueError,
             "Invalid command signature"
         )
-
+    #Tests that the controller rejects commands containin invalid sigital singatures
     def test_14_invalid_signature_execution(self):
         message, signature = self.signed_command()
 
@@ -229,7 +232,7 @@ class SecurityRegressionTests(unittest.TestCase):
             ValueError,
             "Invalid command signature"
         )
-
+    #Tests that commands exceding the permitted age are rejected
     def test_15_expired_command(self):
         message, signature = self.signed_command(
             offset=-config.COMMAND_MAX_AGE_SECONDS - 60
@@ -239,7 +242,7 @@ class SecurityRegressionTests(unittest.TestCase):
             message, signature,
             ValueError, "Command has expired"
         )
-
+    #Tests that commands with timestamps beyond the permitted future tolerance are rejected.
     def test_16_future_command(self):
         message, signature = self.signed_command(
             offset=config.COMMAND_FUTURE_TOLERANCE_SECONDS + 60
@@ -249,7 +252,7 @@ class SecurityRegressionTests(unittest.TestCase):
             message, signature,
             ValueError, "Command timestamp is in the future"
         )
-
+    # Tests that comands belonging to a different engineer are rejected
     def test_17_engineer_mismatch(self):
         message, signature = self.signed_command(
             engineer="different-engineer"
@@ -259,7 +262,7 @@ class SecurityRegressionTests(unittest.TestCase):
             message, signature,
             PermissionError, "Command engineer mismatch"
         )
-
+    # Tests that commands cannot be executed without an authenticated engineer.
     def test_18_missing_authentication(self):
         message, signature = self.signed_command()
 
@@ -268,7 +271,7 @@ class SecurityRegressionTests(unittest.TestCase):
             PermissionError, "Authentication required",
             user=""
         )
-
+    #Tests that a perviousl executed commad cannot be executed again
     def test_19_replay_prevention(self):
         message, signature = self.signed_command()
 
@@ -280,7 +283,7 @@ class SecurityRegressionTests(unittest.TestCase):
             message, signature,
             ValueError, "Replay attack detected"
         )
-
+    #Tests that replay protection remains effective after controller is recreated
     def test_20_persistent_replay(self):
         message, signature = self.signed_command()
 
@@ -294,7 +297,7 @@ class SecurityRegressionTests(unittest.TestCase):
             message, signature,
             ValueError, "Replay attack detected"
         )
-
+    #Tests that simulation attempts to execute the same command result in only one succedsful execution
     def test_21_concurrent_replay(self):
         message, signature = self.signed_command()
 
@@ -302,7 +305,7 @@ class SecurityRegressionTests(unittest.TestCase):
             RefrigerationController()
             for _ in range(10)
         ]
-
+        # Attempts command exception and reports whether it succeeds or is rejected as a replay attack
         def execute(instance):
             try:
                 instance.execute_command(
@@ -336,7 +339,7 @@ class SecurityRegressionTests(unittest.TestCase):
             sum(e["outcome"] == "FAILURE" for e in events),
             9
         )
-
+    #Tests that unsafe temperature and invalid temperature data types are rejected
     def test_22_temperature_limits(self):
         for temperature in (-0.01, 5.01, True, "3.5"):
 
@@ -348,7 +351,7 @@ class SecurityRegressionTests(unittest.TestCase):
 
                 with self.assertRaises((ValueError, TypeError)):
                     sign_command(command, self.PASSPHRASE)
-
+#Tests that the minmum and maximm permitted temperature are accepted
     def test_23_valid_temperature_boundaries(self):
         for temperature in (
             config.MIN_TEMP, config.MAX_TEMP
@@ -366,7 +369,7 @@ class SecurityRegressionTests(unittest.TestCase):
                     ),
                     temperature
                 )
-
+    #Tests that succesfil command execution creates the correct sudit event
     def test_24_successful_execution_audit(self):
         message, signature = self.signed_command()
 
@@ -384,7 +387,7 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(
             events[0]["username"], self.USERNAME
         )
-
+    # Tests that command execution is blocked when a database operation fails
     def test_25_database_failure_blocks_execution(self):
         message, signature = self.signed_command()
 
@@ -401,7 +404,7 @@ class SecurityRegressionTests(unittest.TestCase):
                 sqlite3.OperationalError,
                 "Test database failure"
             )
-
+    #Tests that command records are tolled back when audit storage fails
     def test_26_audit_transaction_rollback(self):
         message, signature = self.signed_command()
 
@@ -436,7 +439,7 @@ class SecurityRegressionTests(unittest.TestCase):
             self.controller.current_temperature,
             config.DEFROST_TEMP
         )
-
+    #Tests that audit retrieval returns the requested numbre of recent events in the correct order
     def test_27_audit_retrieval_limit(self):
         for index in range(25):
 
@@ -452,7 +455,7 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(len(events), 20)
         self.assertEqual(events[0]["details"], "Event 24")
         self.assertEqual(events[-1]["details"], "Event 5")
-
+    #Tests that invalid audit retrival limits are rejected
     def test_28_invalid_audit_limits(self):
         for limit in (0, -1, 1001, None, True, "20"):
 
@@ -460,7 +463,7 @@ class SecurityRegressionTests(unittest.TestCase):
 
                 with self.assertRaises(ValueError):
                     database.get_audit_events(limit)
-
+    #Tests that passwords, pasphrases,signed messages and signatures are excluded from audit logs
     def test_29_sensitive_data_excluded(self):
         message, signature = self.signed_command()
 
@@ -474,7 +477,7 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertNotIn(self.PASSPHRASE, audit)
         self.assertNotIn(message, audit)
         self.assertNotIn(signature.hex(), audit)
-
+    #Tests the structural integrity of the SQLite database
     def test_30_database_integrity(self):
         connection = database.get_connection()
 
@@ -488,6 +491,6 @@ class SecurityRegressionTests(unittest.TestCase):
         finally:
             connection.close()
 
-
+# Runs the automated security tests when this file is executed directly.
 if __name__ == "__main__":
     unittest.main(verbosity=2)

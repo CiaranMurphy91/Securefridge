@@ -1,7 +1,10 @@
+#Handles the creation,serialisation, validation, signing
+#and verification of refridgeration control commands
 import json
 from datetime import datetime, timezone, timedelta
 from uuid import uuid4, UUID
 from security.signing import sign_message, verify_message
+#Creates a refridgeration command with unique ID, engineer identity and UTC timestamp
 def create_command(engineer, temperature):
     command = {
         "command_id": str(uuid4()),
@@ -12,6 +15,7 @@ def create_command(engineer, temperature):
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
     return command
+# Converts a comand dictionary into a consistent JSON format for digital signing.
 def serialise_command(command):
     if not isinstance(command, dict):
         raise TypeError("Command must be a dictionary.")
@@ -21,6 +25,7 @@ def serialise_command(command):
         separators=(",", ":"),
         allow_nan=False
     )
+#Validates the command structure, field types, temperature, UUID and timestamp
 def validate_command(command):
     if not isinstance(command,dict):
         raise TypeError("Command must be a dictionary.")
@@ -71,11 +76,13 @@ def validate_command(command):
     if parsed_timestamp.utcoffset() != timedelta(0):
         raise ValueError("Timestamp must use UTC.")
     return True
+#Validates and serialises a command before digitally signing it.
 def sign_command(command, passphrase):
     validate_command(command)
     message = serialise_command(command)
     signature = sign_message(message, passphrase)
     return message, signature
+# Verifies the digital signature and validates the contents and format of the command.
 def verify_command(message, signature):
     if not verify_message(message,signature):
         raise ValueError("Invalid command signature")

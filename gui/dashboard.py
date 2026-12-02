@@ -1,3 +1,6 @@
+#Provides the authenticated engineer dashboard for temperature
+#control, command signing, signature verification, tampering
+#simulation, command eexecute and security audit history
 import customtkinter as ctk
 import config
 import sqlite3
@@ -8,6 +11,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from security.commands import verify_command
 from controller import RefrigerationController
 class DashboardFrame(ctk.CTkScrollableFrame):
+    #Initialises the dashboard, authenticated session,controller and interface widgets.
     def __init__(self, master, authenticated=False, username=None, session_provider=None, on_logout =None,controller=None):
         if authenticated:
             if not isinstance(username, str) or not username.strip():
@@ -39,6 +43,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.command_signature = None
         self.create_widgets()
         self.temperature_trace_id = (self.temperature_var.trace_add("write", self.handle_temperature_change))
+    # Registers and tracks GUI event bindings so they canbe removed later
     def bind_all(self, sequence=None, func=None, add=None):
         binding_id = super().bind_all(sequence, func, add)
         if sequence is not None and callable(func) and binding_id:
@@ -46,6 +51,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
                 (sequence, binding_id)
             )
         return binding_id
+    #Creates amd arranges the engineer dashboard interface and control panels
     def create_widgets(self):
         self.title_label = ctk.CTkLabel(
             self,
@@ -386,7 +392,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.logout_button.pack(pady=(0,25))
 
         self.create_audit_panel()
-
+    #Ensures that a valid authenticated session exists before allowing an operation
     def require_authenticated_session(self):
         if not self.authenticated:
             raise PermissionError("Authenticated session required for this operation")
@@ -398,7 +404,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         if username != self.username:
             raise PermissionError("Authenticated session mismatch")
         return username
-
+#Converts the temperature input into a number and checks that it is within safe limits
     def validate_temperature(self, raw_temperature):
         if not isinstance(raw_temperature, str):
             raise TypeError("Temperature input must be a string")
@@ -419,7 +425,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             )
         return temperature
 
-
+    #Invalidates ppreviously signed commands when the temperature input chaanges.
     def handle_temperature_change(self, *args):
         """Invalidate signed state and feedback when temperature input changes."""
 
@@ -456,6 +462,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Awaiting command signing",
             text_color=config.MUTED_TEXT
         )
+        #Validates the entered temperature and displays the result to the engineer
     def handle_temperature_validation(self):
         try:
             self.require_authenticated_session()
@@ -478,6 +485,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text=f"Valid temperature: {temperature}\u00B0C",
             text_color=config.SUCCESS
         )
+    # Clears the stored signed command and signature and sesets the related status labels.
     def clear_signed_state(self):
         """Clear the previously signed command and its digital signature."""
         self.signed_message = None
@@ -490,7 +498,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Awaiting command execution",
             text_color=config.MUTED_TEXT
         )
-
+    # Creates and digitally signs a validated refridgeration command for the authenticated engineer
     def handle_command_signing(self):
         """Validate and digitally sign a refrigeration command."""
         self.clear_signed_state()
@@ -556,7 +564,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
                 self.passphrase_entry.delete(0, "end")
             finally:
                 self.passphrase_entry.configure(state=entry_state)
-
+    ##Verifies the stored command signature and displays the verification result
     def handle_command_verification(self):
         """Verify the retained signed refrigeration command."""
 
@@ -613,7 +621,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text_color=config.SUCCESS
         )
 
-
+# Simulates unauthorised monification of a signed command to demonstrate tamper detection
     def handle_command_tampering(self):
         """Simulate unauthorised modification of a signed command."""
 
@@ -660,6 +668,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Tampering simulated - verify command",
             text_color=config.WARNING
         )
+    # Sends the signed command to the controller and updates the displayed temperature on success
     def handle_command_execution(self):
         try:
             engineer =self.require_authenticated_session()
@@ -738,10 +747,11 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Command executed successfully",
             text_color=config.SUCCESS
         )
+        #Calls the logout callback to terminate the current engineer session
     def handle_logout(self):
         if callable(self.on_logout):
             self.on_logout()
-
+    #Clears session information and sensitive inputs and disables dashboard control.
     def clear_session(self):
         self.authenticated = False
         self.username = None
@@ -769,6 +779,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Authentication required",
             text_color=config.WARNING
         )
+        #Removes event bindings and temperature traces before destroying the dashboard
     def destroy(self):
         trace_id = getattr(self, "temperature_trace_id", None)
         if trace_id is not None:
@@ -785,7 +796,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             )
         self._dashboard_bindings.clear()
         super().destroy()
-
+    #Creates a read-only  panel for displaying security audit events.
     def create_audit_panel(self):
         """Create a read-only security audit history panel."""
 
@@ -866,7 +877,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.audit_status_label.pack(pady=(0, 15))
 
         self.refresh_audit_history()
-
+#updates the displayed audit history while preventing maual editing
 
     def set_audit_history_text(self, text):
         """Replace displayed audit history without allowing editing."""
@@ -880,7 +891,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         finally:
             self.audit_history_box.configure(state="disabled")
 
-
+#Retrieves and displays the latest 20 security events for an authenticated engineer
     def refresh_audit_history(self):
         """Display recent audit events for an authenticated session."""
 

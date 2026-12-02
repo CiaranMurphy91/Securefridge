@@ -2,14 +2,14 @@
 .venv/
 venv/
 #python cache files
-_pycache__/
+__pycache__/
 *.pyc
 #Local databases
 *.db
 *.sqlite3
-*.dbjournal
+*.db-journal
 *.db-wal
-*.dbshm
+*.db-shm
 #Cryptographic keys
 *.pem
 *.key
@@ -20,7 +20,7 @@ data/
 #visual studeio code settings
 .vscode/
 #Exported security logs
-expots/
+exports/
 #Operating system files
 Thumbs.db
 .DS_Store

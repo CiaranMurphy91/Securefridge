@@ -1,13 +1,17 @@
+#Manages the SWLite database for user accounts, authentication,
+#security audit logs and previously exected commands.
 import sqlite3
 from pathlib import Path
 from security.auth import hash_password,verify_password,ITERATIONS
 BASE_DIR = Path(__file__).resolve()
 DATA_DIR = BASE_DIR.parent / "data"
 DB_PATH = DATA_DIR / "securefridge.db"
+#Opens and returns a connection to the SWLite database.
 def get_connection():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH)
     return connection
+#Creates the user and security tables if they do not already exist.
 def initialise_database():
     connection = get_connection()
     try:
@@ -25,6 +29,7 @@ def initialise_database():
         connection.commit()
     finally:
         connection.close()
+#Creates a mew iser accpimt amd securely stores the salted password hash.
 def create_user(username, password):
     username = username.strip()
     if not username or not password:
@@ -52,6 +57,7 @@ def create_user(username, password):
         return False
     finally:
         connection.close()
+#Checks the supplied login crendentials against the stored user credentials.
 def authenticate_user(username,password):
     username = username.strip()
     if not username or not password:
@@ -76,7 +82,7 @@ def authenticate_user(username,password):
         iterations
     )
 
-
+#Creates the audit and executed command tables for logging and replay presentation.
 def initialise_audit_tables(connection):
     """Create persistent security audit and replay tables."""
 
@@ -115,7 +121,7 @@ def initialise_audit_tables(connection):
         ON audit_events(timestamp)
     """)
 
-
+#Records a security event in the database using SQL
 def record_audit_event(
     event_type,
     username,
@@ -150,7 +156,7 @@ def record_audit_event(
     finally:
         connection.close()
 
-
+# Retrieves the most recent security audit events from the database.
 def get_audit_events(limit=100):
     """Return the most recent security events."""
 
@@ -181,7 +187,7 @@ def get_audit_events(limit=100):
     finally:
         connection.close()
 
-
+# Retrieves previously executed command IDs to prevent replay attacks.
 def get_executed_command_ids():
     """Load persistent replay history."""
 
@@ -197,7 +203,7 @@ def get_executed_command_ids():
     finally:
         connection.close()
 
-
+#Records a  comand and its audit event in a single database trasction
 def record_executed_command(command):
     """Atomically record command execution and its audit event."""
 

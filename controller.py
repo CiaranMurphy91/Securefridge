@@ -1,4 +1,5 @@
-
+#Simulates a refridgeration controller  that validates and executes
+#authorised signed commands while preventing replay attacks.
 from datetime import datetime, timezone
 from threading import Lock
 
@@ -11,7 +12,7 @@ from security.commands import verify_command
 
 class RefrigerationController:
     """Simulated controller accepting authorised signed commands."""
-
+    #Returns the current temperature of the simulated refridgeration controller
     def __init__(self):
         self.controller_id = config.CONTROLLER_ID
         self._current_temperature = config.DEFROST_TEMP
@@ -20,11 +21,11 @@ class RefrigerationController:
             database.get_executed_command_ids()
         )
         self._execution_lock = Lock()
-
+    #Returns the current temperature of the simulated refridgeration controller
     @property
     def current_temperature(self):
         return self._current_temperature
-
+    #Executes a signed command and records failed attempts in the audit log
     def execute_command(self, message, signature, authenticated_user):
         """Execute a signed command and audit rejected attempts."""
 
@@ -83,7 +84,7 @@ class RefrigerationController:
                 pass
 
             raise
-
+    #verifies and authorises commands before safely updating the temperature
     def _execute_command(self, message, signature, authenticated_user):
         """Verify, authorise and execute a signed refrigeration command."""
 
