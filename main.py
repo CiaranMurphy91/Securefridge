@@ -2,6 +2,7 @@ import customtkinter as ctk
 import config
 from gui.login import LoginFrame
 from gui.dashboard import DashboardFrame
+from controller import RefrigerationController
 class SecurefridgeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -10,6 +11,7 @@ class SecurefridgeApp(ctk.CTk):
         self.minsize(800,600)
         self.configure(fg_color=config.BACKGROUND)
         self.authenticated_user = None
+        self.controller = RefrigerationController()
         self.create_widgets()
     def create_widgets(self):
         self.heading = ctk.CTkLabel(self, text=config.APP_NAME, font=("Arial", 42, "bold"), text_color=config.PRIMARY)
@@ -55,7 +57,8 @@ class SecurefridgeApp(ctk.CTk):
             authenticated=True,
             username=session_user,
             session_provider=self.get_authenticated_user,
-            on_logout=self.logout
+            on_logout=self.logout,
+            controller=self.controller
         )
         self.dashboard_frame.pack(
             fill="both",

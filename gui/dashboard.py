@@ -4,8 +4,9 @@ import math
 from security.commands import create_command, sign_command
 from cryptography.exceptions import UnsupportedAlgorithm
 from security.commands import verify_command
+from controller import RefrigerationController
 class DashboardFrame(ctk.CTkScrollableFrame):
-    def __init__(self, master, authenticated=False, username=None, session_provider=None, on_logout =None):
+    def __init__(self, master, authenticated=False, username=None, session_provider=None, on_logout =None,controller=None):
         if authenticated:
             if not isinstance(username, str) or not username.strip():
                 raise ValueError("Authenticated dashboard requires a valid username")
@@ -25,8 +26,12 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.username=username
         self.session_provider = session_provider
         self.on_logout=on_logout
-        self.current_temperature = config.DEFROST_TEMP
-        self.controller_id="FR-001"
+        self.controller=(
+            controller if controller is not None
+            else RefrigerationController()
+        )
+        self.current_temperature=self.controller.current_temperature
+        self.controller_id= self.controller.controller_id
         self.temperature_var = ctk.StringVar(master=self, value = "")
         self.signed_message = None
         self.command_signature = None
@@ -308,6 +313,37 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             state="normal" if self.authenticated else"disabled"
         )
         self.tamper_command_button.pack(pady=5)
+
+        self.execute_command_button = ctk.CTkButton(
+            self.verification_panel,
+            text="Execute Signed Command",
+            command=self.handle_command_execution,
+            width=220,
+            height=35,
+            fg_color=config.PRIMARY,
+            hover_color=config.PRIMARY_HOVER,
+            text_color=config.BACKGROUND,
+            font=("Segoe UI", 14, "bold"),
+            state="normal" if self.authenticated else "disabled"
+        )
+        self.execute_command_button.pack(pady=5)
+
+        self.execution_status_label = ctk.CTkLabel(
+            self.verification_panel,
+            text=(
+                "Awaiting command execution"
+                if self.authenticated
+                else "Authentication required"
+            ),
+            font=("Segoe UI", 13),
+            text_color=(
+                config.MUTED_TEXT
+                if self.authenticated
+                else config.WARNING
+            )
+        )
+        self.execution_status_label.pack(pady=(5, 15))
+
         self.verification_status_label=ctk.CTkLabel(
             self.verification_panel,
             text="Awaiting signature verification",
@@ -401,6 +437,10 @@ class DashboardFrame(ctk.CTkScrollableFrame):
                 text="Authentication required",
                 text_color = config.WARNING
             )
+            self.execution_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
             return
 
         self.temperature_status_label.configure(
@@ -441,6 +481,10 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.verification_status_label.configure(
             text="Awaiting signature verification",
             text_color = config.MUTED_TEXT
+        )
+        self.execution_status_label.configure(
+            text="Awaiting command execution",
+            text_color=config.MUTED_TEXT
         )
 
     def handle_command_signing(self):
@@ -604,6 +648,69 @@ class DashboardFrame(ctk.CTkScrollableFrame):
             text="Tampering simulated - verify command",
             text_color=config.WARNING
         )
+    def handle_command_execution(self):
+        try:
+            engineer =self.require_authenticated_session()
+        except PermissionError:
+            self.clear_signed_state()
+            self.signing_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
+            self.verification_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
+            self.execution_status_label.configure(
+                text="Authentication required",
+                text_color=config.WARNING
+            )
+            return
+        if(
+            self.signed_message is None
+            or self.command_signature is None
+        ):
+            self.execution_status_label.configure(
+                text="No signed command available",
+                text_color=config.WARNING
+            )
+            return
+        try:
+            temperature = self.controller.execute_command(
+                self.signed_message,
+                self.command_signature,
+                engineer
+            )
+        except PermissionError:
+            self.execution_status_label.configure(
+                text="Command authorisation failed",
+                text_color=config.DANGER
+            )
+            return
+        except ValueError as error:
+            self.execution_status_label.configure(
+                text=f"Execution rejected: {error}",
+                text_color=config.DANGER
+            )
+            return
+        except(OSError, TypeError, UnsupportedAlgorithm):
+            self.execution_status_label.configure(
+                text="Command execution failed",
+                text_color = config.DANGER
+            )
+            return
+        self.current_temperature= temperature
+        self.temperature_label.configure(
+            text=f"{temperature:.1f}\u00B0C"
+        )
+        self.verification_status_label.configure(
+            text="Command signature verified",
+            text_color=config.SUCCESS
+        )
+        self.execution_status_label.configure(
+            text="Command executed successfully",
+            text_color=config.SUCCESS
+        )
     def handle_logout(self):
         if callable(self.on_logout):
             self.on_logout()
@@ -628,6 +735,7 @@ class DashboardFrame(ctk.CTkScrollableFrame):
         self.verify_command_button.configure(state="disabled")
         self.tamper_command_button.configure(state="disabled")
         self.logout_button.configure(state="disabled")
+        self.execute_command_button.configure(state="disabled")
     def destroy(self):
         trace_id = getattr(self, "temperature_trace_id", None)
         if trace_id is not None:
