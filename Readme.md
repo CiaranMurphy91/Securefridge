@@ -4,6 +4,23 @@
 
 SecureFridge is a cybersecurity application developed for the Security Fundamentals and Development module. It simulates secure supermarket refrigeration management using engineer authentication and digital signatures.
 
+## Manual
+5.1) Download SecureFridge from the GitHub link provided above
+5.2) Select the code button and select download zip. Extract the downloaded folder and open it in your chosen IDE
+5.3) Ensure dependencies are downloaded and installed, use command: 
+					python -m pip install -r requirements.txt
+5.4) run program with python main.py
+First time install:
+For a fresh install enter the below python function in the terminal
+This creates required files on the system that I should not for security reasons put on GitHub
+
+“from database import initialise_database, create_user
+from security.signing import generate_key_pair
+initialise_database()
+create_user("egineer02", "Security")
+generate_key_pair("Security")
+exit()”
+
 ## Login Details
 
 - **Username:** egineer02
